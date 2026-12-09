@@ -30,9 +30,6 @@ int main()
     int n;
     char input[MAX], output[MAX];
     client_init();
-    strcpy(input, "Hello from player!\n");
-    
-    n = write(sock, input, MAX); //later add error check
 
     //wait for confirmation message from server
     n = read(sock, output, MAX); //later add error check
@@ -43,6 +40,63 @@ int main()
     n = read(sock, output, MAX); //later add error check
 
     printf("%s\n", output);
+
+    while(1)
+    {
+        //This line will always be message saying either your turn or round over
+        n = read(sock, output, MAX); //later add error check
+        if(strncmp(output, "Hand over", 9) == 0)
+        {
+            //ask player for input to quit or continue playing
+            printf("%s\n", output);
+            memset(input, 0, MAX);
+            fgets(input, MAX, stdin);
+            if(strcmp(input, "quit\n") == 0)
+            {
+                printf("Quitting game...\n");
+                n = write(sock, input, MAX); //later add error check
+                return 0;
+            }
+        }
+        else
+        {
+            printf("%s\n", output);
+
+            memset(output, 0, MAX);
+            //line showing the players hand and the board
+            n = read(sock, output, MAX); //later add error check
+            printf("%s\n", output);
+
+            memset(output, 0, MAX);
+            //line prompting the player to enter their action
+            n = read(sock, output, MAX); //later add error check
+            printf("%s", output);
+
+            //send the players action to the server
+            memset(input, 0, MAX);
+            fgets(input, MAX, stdin);
+            n = write(sock, input, MAX); //later add error check
+
+            //check if action is valid or invalid
+            while(1)
+            {
+                memset(output, 0, MAX);
+                n = read(sock, output, MAX); //later add error check
+                if(strncmp(output, "Invalid", 7) == 0)
+                {
+                    printf("%s\n", output);
+                    printf("Enter your action (fold, check, raise, call): ");
+                    memset(input, 0, MAX);
+                    fgets(input, MAX, stdin);
+                    n = write(sock, input, MAX); //later add error check
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+    }
 
 }
 
