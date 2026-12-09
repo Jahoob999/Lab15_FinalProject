@@ -178,7 +178,7 @@ void card_to_string(card c, char *str)
     }
 }
 
-create_deck(card *deck, int size)
+void create_deck(card *deck, int size)
 {
     char suits[] = {'H', 'D', 'C', 'S'};
     int index = 0;
@@ -191,7 +191,7 @@ create_deck(card *deck, int size)
     }
 }
 
-shuffle_deck(card *deck, int size)
+void shuffle_deck(card *deck, int size)
 {
     srand(time(NULL));
     for(int i = size - 1; i > 0; i--) {
