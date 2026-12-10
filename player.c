@@ -25,6 +25,8 @@ int sock;
 
 int client_init();
 
+void get_message(char *message);
+
 void error_check(int n)
 {
     if (n <= 0)
@@ -55,7 +57,9 @@ int main()
     while(1)
     {
         //This line will always be message saying either your turn or round over
-        n = read(sock, output, MAX); 
+        get_message(output);
+        
+        
         error_check(n);
         if(strncmp(output, "Hand over", 9) == 0)
         {
@@ -84,14 +88,12 @@ int main()
 
             memset(output, 0, MAX);
             //line showing the players hand and the board
-            n = read(sock, output, MAX); 
-            error_check(n);
+            get_message(output);
             printf("%s\n", output);
 
             memset(output, 0, MAX);
             //line prompting the player to enter their action
-            n = read(sock, output, MAX);
-            error_check(n);
+            get_message(output);
             printf("%s", output);
 
             //send the players action to the server
@@ -104,8 +106,7 @@ int main()
             while(1)
             {
                 memset(output, 0, MAX);
-                n = read(sock, output, MAX);
-                error_check(n);
+                get_message(output);
                 if(strncmp(output, "Invalid", 7) == 0)
                 {
                     printf("%s\n", output);
@@ -148,4 +149,16 @@ int client_init()
     }
 
     return 0;
+}
+
+void get_message(char *message)
+{
+    int received = 0;
+
+    while (received < MAX)
+    {
+        int n = read(sock, message + received, MAX - received);
+        error_check(n);
+        received += n;
+    }
 }
