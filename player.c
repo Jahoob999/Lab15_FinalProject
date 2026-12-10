@@ -25,6 +25,15 @@ int sock;
 
 int client_init();
 
+void error_check(int n)
+{
+    if (n <= 0)
+    {
+        printf("Connection failed, exiting\n");
+        exit(1);
+    }
+}
+
 int main() 
 {
     int n;
@@ -32,31 +41,42 @@ int main()
     client_init();
 
     //wait for confirmation message from server
-    n = read(sock, output, MAX); //later add error check
+    n = read(sock, output, MAX); 
+    error_check(n);
 
     printf("%s\n", output);
 
     //wait for server to send message that all players have connected
-    n = read(sock, output, MAX); //later add error check
+    n = read(sock, output, MAX);
+    error_check(n);
 
     printf("%s\n", output);
 
     while(1)
     {
         //This line will always be message saying either your turn or round over
-        n = read(sock, output, MAX); //later add error check
+        n = read(sock, output, MAX); 
+        error_check(n);
         if(strncmp(output, "Hand over", 9) == 0)
         {
-            //ask player for input to quit or continue playing
-            printf("%s\n", output);
+            //notify player who won and how much they won and ask to continue
+            printf("%s", output);
+
             memset(input, 0, MAX);
             fgets(input, MAX, stdin);
             if(strcmp(input, "quit\n") == 0)
             {
-                printf("Quitting game...\n");
-                n = write(sock, input, MAX); //later add error check
+                printf("Quitting game\n");
+                n = write(sock, input, MAX);
+                error_check(n);
                 return 0;
             }
+            else
+            {
+                n = write(sock, input, MAX);
+                error_check(n);
+            }
+
         }
         else
         {
@@ -64,34 +84,40 @@ int main()
 
             memset(output, 0, MAX);
             //line showing the players hand and the board
-            n = read(sock, output, MAX); //later add error check
+            n = read(sock, output, MAX); 
+            error_check(n);
             printf("%s\n", output);
 
             memset(output, 0, MAX);
             //line prompting the player to enter their action
-            n = read(sock, output, MAX); //later add error check
+            n = read(sock, output, MAX);
+            error_check(n);
             printf("%s", output);
 
             //send the players action to the server
             memset(input, 0, MAX);
             fgets(input, MAX, stdin);
-            n = write(sock, input, MAX); //later add error check
+            n = write(sock, input, MAX); 
+            error_check(n);
 
             //check if action is valid or invalid
             while(1)
             {
                 memset(output, 0, MAX);
-                n = read(sock, output, MAX); //later add error check
+                n = read(sock, output, MAX);
+                error_check(n);
                 if(strncmp(output, "Invalid", 7) == 0)
                 {
                     printf("%s\n", output);
                     printf("Enter your action (fold, check, raise, call): ");
                     memset(input, 0, MAX);
                     fgets(input, MAX, stdin);
-                    n = write(sock, input, MAX); //later add error check
+                    n = write(sock, input, MAX);
+                    error_check(n);
                 }
                 else
                 {
+                    printf("%s\n", output);
                     break;
                 }
             }

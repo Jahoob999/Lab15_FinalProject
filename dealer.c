@@ -42,6 +42,7 @@ typedef struct card {
 typedef struct player {
     struct sockaddr_in addr;
     int sock;
+    int player_num;
     int chips;
     card hand[2];
     int has_folded;
@@ -53,7 +54,7 @@ int server_init();
 
 void print_to_players(player *players, char *message);
 
-void play_round(player *players, card *board, int board_showing, int firstplayer, int *current_bet);
+void play_round(player *players, card *board, int board_showing, int firstplayer, int *current_bet, int *pot);
 
 void card_to_string(card c, char *str);
 
@@ -72,17 +73,16 @@ int main()
     player players[NUM_PLAYERS];
     //keeps track of current position in the deck when dealing cards
     int position = 0;
+    int pot = 0;
     int current_bet = 0;
-    int round_over = 0;
     int first_player = 0;
-    char token1[MAX] = "";
-    char token2[MAX] = "";
     card deck[52];
     card board[5];
     create_deck(deck);
     server_init();
     
     for (int i = 0; i < NUM_PLAYERS; i++) {
+        players[i].player_num = i+1;
         players[i].chips = 1000;
         players[i].has_folded = 0;
         players[i].current_bet = 0;
@@ -127,13 +127,13 @@ int main()
         }
 
 
-        play_round(players, board, 0, first_player, &current_bet);
+        play_round(players, board, 0, first_player, &current_bet, &pot);
 
-        play_round(players, board, 3, first_player, &current_bet);
+        play_round(players, board, 3, first_player, &current_bet, &pot);
 
-        play_round(players, board, 4, first_player, &current_bet);
+        play_round(players, board, 4, first_player, &current_bet, &pot);
 
-        play_round(players, board, 5, first_player, &current_bet);
+        play_round(players, board, 5, first_player, &current_bet, &pot);
 
         for (int i = 0; i < NUM_PLAYERS; i++) {
             if (!players[i].has_folded) {
@@ -142,6 +142,10 @@ int main()
         }
 
         player *winner = NULL;
+        //to decide winner the highest hand weight wins
+        //if there is a tie, the player with the highest card in their hand wins
+        //this doesn't exactly match texas hold'em but will provide an accurate tie breaker
+        //majority of the time.
         for (int i = 0; i < NUM_PLAYERS; i++) {
             if (!players[i].has_folded) {
                 if (winner == NULL) 
@@ -154,11 +158,80 @@ int main()
                 }
                 else if (players[i].hand_weight == winner->hand_weight) 
                 {
-                    // Handle tie situation
+                    int player1_highest = players[i].hand[0].value;
+                    int player2_highest = winner->hand[0].value;
+                    if (players[i].hand[1].value > player1_highest)
+                    {
+                        player1_highest = players[i].hand[1].value;
+                    }
+                    if (winner->hand[1].value > player2_highest)
+                    {
+                        player2_highest = winner->hand[1].value;
+                    }
+                    if (player1_highest > player2_highest)
+                    {
+                        winner = &players[i];
+                    }
                 }
             }
         }
 
+        sprintf(line, "Hand over. Player %d wins the hand! they gain %d chips.\nContinue? (type 'quit' to exit or enter anything else to continue): ",
+             winner->player_num, pot);
+        print_to_players(players, line);
+        winner->chips += pot;
+
+
+        for(int i = 0; i < NUM_PLAYERS; i++) 
+        {
+            memset(line, 0, MAX);
+            recvfrom(players[i].sock, line, MAX, 0, NULL, NULL);
+            printf("Player %d response: %s\n", players[i].player_num, line);
+            if (strncmp(line, "quit", 4) == 0) 
+            {
+                sprintf(line, "Player %d has quit the game. Exiting...\n", players[i].player_num);
+                print_to_players(players, line);
+                exit(0);
+            }
+        }
+
+        printf("Starting new hand...\n");
+
+        player *over_all_winner = NULL;
+        for (int i = 0; i < NUM_PLAYERS; i++)
+        {
+            if (over_all_winner == NULL)
+            {
+                over_all_winner = &players[i];
+            }
+            else if (players[i].chips > over_all_winner->chips)
+            {
+                over_all_winner = &players[i];
+            }
+        }
+
+        for (int i = 0; i < NUM_PLAYERS; i++) 
+        {
+            if(players[i].chips <= 0) 
+            {
+                printf("player with no chips\n");
+                sprintf(line, "Game over: Player %d has run out of chips.\nThe winner is Player %d with %d chips.", 
+                    players[i].player_num, over_all_winner->player_num, over_all_winner->chips);
+                print_to_players(players, line);
+                exit(0);
+                
+            }
+        }
+
+        for (int i = 0; i < NUM_PLAYERS; i++) 
+        {
+            players[i].has_folded = 0;
+            players[i].current_bet = 0;
+            players[i].hand_weight = -1;
+        }
+
+
+        //cycles between 0, 1, 2
         first_player = (first_player + 1) % NUM_PLAYERS;
 
     }
@@ -189,6 +262,7 @@ int server_init()
     return 0;
 }
 
+//sends a message to all players
 void print_to_players(player *players, char *message)
 {
     for (int i = 0; i < NUM_PLAYERS; i++) {
@@ -196,7 +270,9 @@ void print_to_players(player *players, char *message)
     }
 }
 
-void play_round(player *players, card *board, int board_showing, int first_player, int *current_bet)
+//plays 1 round in a hand of poker. A round ends when all players have either folded or their bet matches
+//the current bet.
+void play_round(player *players, card *board, int board_showing, int first_player, int *current_bet, int *pot)
 {
     int round_over = 0;
     char line[MAX];
@@ -211,7 +287,7 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                     continue;
                 }
 
-                sprintf(line, "Your turn. Current bet is %d, You have %d chips and your current bet is %d.\n", 
+                sprintf(line, "\nYour turn. Current bet is %d, You have %d chips and your current bet is %d.\n", 
                     *current_bet, players[player].chips, players[player].current_bet);
                 sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
 
@@ -236,20 +312,27 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                     {
                         valid_action = 1;
                         //client does nothing with this message it is just to fill the read used for invalid actions
-                        strcpy(line, "valid action.\n");
+                        strcpy(line, "Folding.\n");
                         sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                         players[player].has_folded = 1;
                         printf("Player %d has folded.\n", player + 1);
                     }
                     else if (strncmp(token1, "raise", 5) == 0)
                     {
-                        int raise_amount =atoi(token2);
-                        if (raise_amount > players[player].chips)
+                        token2[strlen(token2) - 1] = '\0'; //remove newline character from token2
+                        char *endptr;
+                        int raise_amount = (int)strtol(token2, &endptr, 10);
+                        if (endptr == token2 || *endptr != '\0') 
+                        {
+                            strcpy(line, "Invalid raise amount. Please enter a valid number.\n");
+                            sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
+                        }
+                        else if (raise_amount > players[player].chips)
                         {
                             strcpy(line, "Invalid raise amount. You do not have enough chips.\n");
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                         }
-                        if ((raise_amount + players[player].current_bet) < *current_bet)
+                        else if ((raise_amount + players[player].current_bet) < *current_bet)
                         {
                             strcpy(line, "Invalid raise amount. You must raise at least the current bet.\n");
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
@@ -257,10 +340,11 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                         else
                         {
                             players[player].chips -= raise_amount;
+                            *pot += raise_amount;
                             players[player].current_bet += raise_amount;
                             *current_bet = players[player].current_bet;
                             //client does nothing with this message it is just to fill the read used for invalid actions
-                            strcpy(line, "valid action.\n");
+                            sprintf(line, "You have raised %d.\n", raise_amount);
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                             valid_action = 1;
                             printf("Player %d has raised to %d.\n", player + 1, *current_bet);
@@ -268,17 +352,38 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                     }
                     else if (strncmp(token1, "call", 4) == 0)
                     {
-                        players[player].chips -= (*current_bet - players[player].current_bet);
-                        players[player].current_bet = *current_bet;
-                        valid_action = 1;
-                        //client does nothing with this message it is just to fill the read used for invalid actions
-                        strcpy(line, "valid action.\n");
-                        sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
-                        printf("Player %d has called.\n", player + 1);
+                        if(*current_bet - players[player].current_bet > players[player].chips)
+                        {
+                            strcpy(line, "Not enough chips to call. Going all in.\n");
+                            sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
+                            players[player].current_bet += players[player].chips;
+                            players[player].chips = 0;
+                            *pot += players[player].current_bet;
+                            printf("Player %d has called.\n", player + 1);
+                            valid_action = 1;
+                        }
+                        else
+                        {
+                            players[player].chips -= (*current_bet - players[player].current_bet);
+                            *pot += (*current_bet - players[player].current_bet);
+                            players[player].current_bet = *current_bet;
+                            valid_action = 1;
+                            //client does nothing with this message it is just to fill the read used for invalid actions
+                            sprintf(line, "Calling bet of %d.\n", *current_bet);
+                            sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
+                            printf("Player %d has called.\n", player + 1);
+                        }
                     }
                     else if (strncmp(token1, "check", 5) == 0)
                     {   
-                        if (players[player].current_bet < *current_bet)
+                        if(players[player].chips == 0)
+                        {
+                            strcpy(line, "You are all in, checking through.\n");
+                            sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
+                            printf("Player %d has checked.\n", player + 1);
+                            valid_action = 1;
+                        }
+                        else if (players[player].current_bet < *current_bet)
                         {
                             strcpy(line, "Invalid action. You must call or raise.\n");
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
@@ -286,7 +391,7 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                         else
                         {
                             //client does nothing with this message it is just to fill the read used for invalid actions
-                            strcpy(line, "valid action.\n");
+                            strcpy(line, "Checking.\n");
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                             printf("Player %d has checked.\n", player + 1);
                             valid_action = 1;
@@ -302,7 +407,7 @@ void play_round(player *players, card *board, int board_showing, int first_playe
             round_over = 1;
             for(int i = 0; i < NUM_PLAYERS; i++) 
             {
-                if(!players[i].has_folded && players[i].current_bet != *current_bet) 
+                if(!players[i].has_folded && players[i].current_bet != *current_bet && players[i].chips > 0) 
                 {
                     round_over = 0;
                     break;
@@ -393,7 +498,128 @@ void shuffle_deck(card *deck, int size)
     }
 }
 
+//this function assigns a weight to the players hand based on the best 5 card 
+//combination of their hand and the board.
+// 0 - high card
+// 1 - pair
+// 2 - two pair
+// 3 - three of a kind
+// 4 - straight
+// 5 - flush
+// 6 - full house
+// 7 - four of a kind
+// 8 - straight flush
+// 9 - royal flush
 int hand_weight(card *hand, card *board)
 {
+    int value_count[15] = {0}; //index 1 - 14 for card values an A will add to index 1 and 14
+    int suit_count[4] = {0}; //index 0 - 3 for suits 0-H, 1-D, 2-C, 3-S
+    int four_of_a_kind = 0;
+    int three_of_a_kind = 0;
+    int pairs = 0;
+    card all_cards[7];
+    for (int i = 0; i < 2; i++) {
+        all_cards[i] = hand[i];
+    }
+    for (int i = 0; i < 5; i++) {
+        all_cards[i + 2] = board[i];
+    }
+    
+    for (int i = 0; i < 7; i++)
+    {
+        value_count[all_cards[i].value]++;
+        if (all_cards[i].value == 14) 
+        {
+            value_count[1]++;
+        }
+        if (all_cards[i].suit == 'H') 
+        {
+            suit_count[0]++;
+        } 
+        else if (all_cards[i].suit == 'D') 
+        {
+            suit_count[1]++;
+        } 
+        else if (all_cards[i].suit == 'C') 
+        {
+            suit_count[2]++;
+        } 
+        else if (all_cards[i].suit == 'S') 
+        {
+            suit_count[3]++;
+        }
+    }
+
+    for (int i = 1; i < 15; i++) {
+        if (value_count[i] == 4) {
+            four_of_a_kind++;
+        } else if (value_count[i] == 3) {
+            three_of_a_kind++;
+        } else if (value_count[i] == 2) {
+            pairs++;
+        }
+    }
+
+    if(four_of_a_kind > 0)
+    {
+        return 7; //four of a kind
+    }
+    else if(three_of_a_kind > 0 && pairs > 0)
+    {
+        return 6; //full house
+    }
+    else if(three_of_a_kind > 0)
+    {
+        return 3; //three of a kind
+    }
+    else if(pairs >= 2)
+    {
+        return 2; //two pair
+    }
+    else if(pairs == 1)
+    {
+        return 1; //pair
+    }
+    else
+    {
+        return 0; //high card
+    }
+
+    if(suit_count[0] >= 5 || suit_count[1] >= 5 || suit_count[2] >= 5 || suit_count[3] >= 5)
+    {
+        //check for straight flush or royal flush
+        int consecutive = 0;
+        for (int i = 1; i < 15; i++) {
+            if (value_count[i] > 0) {
+                consecutive++;
+                if (consecutive == 5) {
+                    if (i == 14) {
+                        return 9; //royal flush
+                    } else {
+                        return 8; //straight flush
+                    }
+                }
+            } else {
+                consecutive = 0;
+            }
+        }
+        return 5; //flush
+    }
+
+    int consecutive = 0;
+        for (int i = 1; i < 15; i++) {
+            if (value_count[i] > 0) 
+            {
+                consecutive++;
+                if (consecutive == 5) 
+                {    
+                    return 4; //straight  
+                }
+            } else 
+            {
+                consecutive = 0;
+            }
+        }
+        
     return 0;
 }
