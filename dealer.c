@@ -337,7 +337,6 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                     if (strncmp(token1, "fold", 4) == 0) //player folds
                     {
                         valid_action = 1;
-                        //client does nothing with this message it is just to fill the read used for invalid actions
                         strcpy(line, "Folding.\n");
                         sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                         players[player].has_folded = 1;
@@ -371,7 +370,6 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                             *pot += raise_amount;
                             players[player].current_bet += raise_amount;
                             *current_bet = players[player].current_bet;
-                            //client does nothing with this message it is just to fill the read used for invalid actions
                             sprintf(line, "You have raised %d.\n", raise_amount);
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                             valid_action = 1;
@@ -397,7 +395,6 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                             *pot += (*current_bet - players[player].current_bet);
                             players[player].current_bet = *current_bet;
                             valid_action = 1;
-                            //client does nothing with this message it is just to fill the read used for invalid actions
                             sprintf(line, "Calling bet of %d.\n", *current_bet);
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                             printf("Player %d has called.\n", player + 1);
@@ -421,7 +418,6 @@ void play_round(player *players, card *board, int board_showing, int first_playe
                         }
                         else //regular check
                         {
-                            //client does nothing with this message it is just to fill the read used for invalid actions
                             strcpy(line, "Checking.\n");
                             sendto(players[player].sock, line, MAX, 0, (struct sockaddr*)&players[player].addr, sizeof(struct sockaddr_in));
                             printf("Player %d has checked.\n", player + 1);

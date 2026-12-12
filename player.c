@@ -127,6 +127,7 @@ int main()
 
 }
 
+//initializes the client and connects to the server
 int client_init()
 {
     int r;
@@ -151,6 +152,15 @@ int client_init()
     return 0;
 }
 
+//this function was added because I was having an issue where about
+//10% of the time running the program the player would get out of sync with
+//the dealer and would not be able to read correct message from the dealer
+//before it was supposed to input from the player.
+//This fixes that issue by making sure the player reads the entire message.
+//The most important part of this function is that it makes sure that there
+//is no leftover data in the buffer that could cause the player to get out
+//of sync with the dealer. Both the player and the dealer send and read
+//messages of size MAX, which is set to the same 256 bytes in both programs.
 void get_message(char *message)
 {
     int received = 0;

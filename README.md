@@ -1,1 +1,8 @@
 # Lab15_FinalProject
+This Repo contains two programs for a game of Poker (Texas Hold'em) implemented using TCP sockets
+
+## dealer.c
+The dealer program contains all of the game logic. The dealer shuffles and deals cards to the players and the board and is responsible for prompting players when to make their turn and then processes the action that the player makes by editing their chip count and changing the bet and pot when necessary. In each hand there are 4 betting rounds and each round will only end when each player has either folded, their personal bet matches the current bet, or they are all in and have 0 chips. After the hand is over the Dealer decides which player has the winning hand and gives them all the chips in play. Each player will then be prompted by the dealer asking if they want to continue. If one player types quit then the game will finish and close, otherwise the game will continue playing until a player runs out of chips
+
+## player.c
+This program is a lot more simple. To play the game first make sure that the dealer program is running, then change the SERVER_IP on line 21 to the IP address of the server. Then run the program. You will recieve a message saying the connection was successful and that the dealer is waiting for all players to join before starting. When all players have joined the game will start and play exactly like Texas Hold'em. All this program does is read messages from the dealer and then writes an action from the dealer. No information about the game is processed in this program when an action is typed and sent to the dealer it is entirely handled by the dealer.
